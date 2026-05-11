@@ -31,7 +31,11 @@ def env_int(name: str, default: int) -> int:
     raw = os.getenv(name)
     if raw is None or raw.strip() == "":
         return default
-    return int(raw)
+    try:
+        return int(raw.strip())
+    except ValueError:
+        log.warning("Invalid int for %s=%r, using %s", name, raw, default)
+        return default
 
 
 @dataclass
@@ -296,8 +300,18 @@ async def lifespan(app: FastAPI):
 
     if settings.webhook_base_url and settings.webhook_secret:
         url = f"{settings.webhook_base_url.rstrip('/')}/telegram-webhook"
-        await tg.bot.set_webhook(url=url, secret_token=settings.webhook_secret, allowed_updates=Update.ALL_TYPES)
-        log.info("Webhook set to %s", url)
+        try:
+            await tg.bot.set_webhook(
+                url=url,
+                secret_token=settings.webhook_secret,
+                allowed_updates=Update.ALL_TYPES,
+            )
+            log.info("Webhook set to %s", url)
+        except Exception:
+            log.exception(
+                "set_webhook failed (check TELEGRAM_BOT_TOKEN, HTTPS URL, WEBHOOK_BASE_URL). "
+                "Service stays up; fix env and redeploy."
+            )
     else:
         log.warning(
             "WEBHOOK_BASE_URL or WEBHOOK_SECRET missing — set them on Render, then redeploy, "
